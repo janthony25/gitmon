@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gitmon MMO</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- ============ Character creation ============ -->
+  <div id="create" hidden>
+    <form id="createForm" class="panel create-panel">
+      <h1>GITMON <span>MMO</span></h1>
+      <p class="sub">Every commit makes your companion stronger.</p>
+
+      <div class="create-grid">
+        <section class="step">
+          <h2><span class="num">1</span> Create your developer</h2>
+          <div class="char-row">
+            <canvas id="charPreview" width="96" height="144"></canvas>
+            <div class="char-opts">
+              <label>Name
+                <input id="name" maxlength="16" required minlength="2" placeholder="e.g. octodev" autocomplete="off">
+              </label>
+              <div class="opt">
+                <span>Body</span>
+                <div class="seg">
+                  <button type="button" data-gender="male" class="on">Male</button>
+                  <button type="button" data-gender="female">Female</button>
+                </div>
+              </div>
+              <div class="opt"><span>Skin</span><div id="skinSw" class="swatches"></div></div>
+              <div class="opt"><span>Hair</span><div id="hairSw" class="swatches"></div></div>
+              <div class="opt"><span>Shirt</span><div id="shirtSw" class="swatches"></div></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="step">
+          <h2><span class="num">2</span> Choose your Gitmon</h2>
+          <div id="gmCards"></div>
+          <label class="nick">Nickname (optional)
+            <input id="nickname" maxlength="16" placeholder="" autocomplete="off">
+          </label>
+        </section>
+      </div>
+
+      <div class="create-foot">
+        <span id="createErr" class="err"></span>
+        <button id="createBtn" class="btn primary" disabled>Enter Commitville ›</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ============ HUD ============ -->
+  <div id="hud" class="panel" hidden>
+    <div class="hud-top">
+      <canvas id="hudPortrait" width="80" height="80"></canvas>
+      <div class="hud-info">
+        <div id="hudName" class="hud-name"></div>
+        <div class="hud-gm"><span id="hudGm"></span> <span id="hudType" class="pill"></span></div>
+        <div class="hud-lv"><b id="hudLv"></b> <small id="hudXp"></small></div>
+        <div class="xpbar"><div id="hudXpBar"></div></div>
+        <small id="hudEvo" class="muted"></small>
+      </div>
+    </div>
+    <div id="hudStats" class="hud-stats"></div>
+    <div class="gh">
+      <div id="ghForm">
+        <button id="ghConnect" class="btn gh-btn" type="button">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          Connect GitHub
+        </button>
+      </div>
+      <div id="ghLinked" hidden>
+        <span class="gh-ok">● <span id="ghUser"></span></span>
+        <button id="ghSync" class="btn small">Sync</button>
+        <button id="ghUnlink" class="btn small ghost" title="Unlink GitHub">✕</button>
+      </div>
+      <small class="muted">Bitbucket support coming soon.</small>
+    </div>
+    <div id="devbar" hidden>
+      <small class="muted">Dev mode: simulate activity</small>
+      <div class="dev-btns">
+        <button class="btn small" data-sim="commit">+1 commit</button>
+        <button class="btn small" data-sim="commit" data-n="10">+10 commits</button>
+        <button class="btn small" data-sim="pr_merged">+1 merged PR</button>
+      </div>
+    </div>
+    <button id="resetBtn" class="linkbtn">New character / log out</button>
+  </div>
+
+  <div id="online" class="chip"></div>
+  <div id="hint" class="chip hint" hidden>Press <kbd>E</kbd> to read</div>
+  <div id="dialog" class="panel dialog" hidden></div>
+  <div id="toast" class="panel toast" hidden></div>
+
+  <div id="chat" hidden>
+    <div id="chatLog"></div>
+    <input id="chatInput" maxlength="140" placeholder="Press Enter to chat" autocomplete="off">
+  </div>
+
+  <div id="evo" hidden>
+    <div class="panel evo-card">
+      <div class="evo-burst"></div>
+      <canvas width="160" height="160"></canvas>
+      <div class="evo-text"></div>
+      <small class="muted">click to continue</small>
+    </div>
+  </div>
+
+  <script type="module" src="/js/game.js"></script>
+</body>
+</html>

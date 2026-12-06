@@ -1,0 +1,14 @@
+{
+  "name": "gitmon-mmo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A 2D browser MMO for developers. Level your Gitmon by shipping code.",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
