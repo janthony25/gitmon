@@ -83,3 +83,12 @@ Schema changes go in the `MIGRATIONS` array in [db.js](db.js) and run automatica
 3. **Anti-farming:** cap daily XP, ignore empty or force-push spam, weight by diff size or review approvals.
 4. **Server authority:** the server currently trusts client positions; validate movement before going public.
 5. **Encrypt stored GitHub tokens** before going public.
+
+## Testing XP from real commits
+
+1. Connect GitHub in the game (top-left panel).
+2. Push a commit to any **public** repo on that account.
+3. GitHub publishes the push to its activity feed after a delay (usually a few minutes, occasionally longer).
+4. While you're online, the server re-syncs every 5 minutes; or click **Sync** (60 s cooldown). You'll see `+10 XP` float above your Gitmon.
+
+Private-repo activity doesn't count yet: the app only requests public data. That's what webhooks are for (see next steps).
