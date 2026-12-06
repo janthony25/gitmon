@@ -82,7 +82,12 @@ h2 { font-size: 15px; margin: 0 0 12px; display: flex; align-items: center; gap:
 .gh { border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 6px; }
 .gh-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; background: #f0f6fc; color: #1f2328; border-color: #d0d7de; }
 .gh-btn:hover:not(:disabled) { background: #fff; border-color: #fff; }
-#ghLinked { display: flex; align-items: center; gap: 6px; }
+#ghLinked { display: grid; gap: 6px; }
+.gh-row { display: flex; align-items: center; gap: 6px; }
+#ghAuto.on { background: #1c3a26; color: #7CFFB2; }
+#ghAuto.off { background: #3a2a1c; color: #ffcf7a; }
+.gh-finish { background: #3fb950; color: #0d1f12; border-color: #2e8a3c; }
+#ghOwner a { color: var(--accent); }
 .gh-ok { flex: 1; color: var(--good); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 #devbar { border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 8px; }
 .dev-btns { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }

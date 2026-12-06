@@ -511,9 +511,17 @@ function renderHud() {
   pc.imageSmoothingEnabled = false;
   pc.clearRect(0, 0, 80, 80);
   pc.drawImage(gitmonSprite(sp.id, stage, 0, 'left'), 0, 0, 80, 80);
+  $('#ghOwner').hidden = !!config.githubReady || !!p.github;
   if (p.github) {
     $('#ghLinked').hidden = false; $('#ghForm').hidden = true;
     $('#ghUser').textContent = '@' + p.github.username;
+    const auto = p.github.autoXp;
+    $('#ghAuto').textContent = auto ? 'auto-XP on' : 'auto-XP off';
+    $('#ghAuto').className = 'pill ' + (auto ? 'on' : 'off');
+    $('#ghFinish').hidden = auto;
+    $('#ghNote').textContent = auto
+      ? 'Every commit you push and PR you merge levels your Gitmon instantly, even while you’re offline.'
+      : 'One more step: install the Gitmon app on GitHub so your pushes reach the game.';
   } else {
     $('#ghLinked').hidden = true; $('#ghForm').hidden = false;
   }
@@ -554,24 +562,23 @@ function showEvolution(p, from, to) {
 }
 
 function wireHud() {
-  $('#ghConnect').onclick = async () => {
-    const btn = $('#ghConnect');
+  const connect = async (ev) => {
+    const btn = ev.currentTarget;
     btn.disabled = true;
     try {
       const { url } = await api('/api/github/connect', { slot });
-      location.href = url; // off to github.com to sign in & approve
+      location.href = url; // off to github.com: sign in, then install the app
     } catch (e) { toast(e.message); btn.disabled = false; }
   };
-  $('#ghSync').onclick = async () => {
-    const btn = $('#ghSync');
-    btn.disabled = true;
+  $('#ghConnect').onclick = connect;
+  $('#ghFinish').onclick = connect;
+  $('#ghUnlink').onclick = async () => {
+    if (!confirm('Disconnect GitHub from this character? Your Gitmon keeps its XP.')) return;
     try {
-      const { result } = await api('/api/github/sync', {});
-      toast(result.gained ? `+${result.commits} commits, +${result.prs} merged PRs → +${result.gained} XP` : 'No new activity yet. (GitHub can take a few minutes to publish events.)');
+      await api('/api/github/unlink', {});
+      toast('Disconnected. To fully remove the app, uninstall it at github.com/settings/installations');
     } catch (e) { toast(e.message); }
-    btn.disabled = false;
   };
-  $('#ghUnlink').onclick = async () => { try { await api('/api/github/unlink', {}); } catch (e) { toast(e.message); } };
   document.querySelectorAll('[data-sim]').forEach((b) => {
     b.onclick = async () => {
       try { await api('/api/dev/simulate', { kind: b.dataset.sim, count: Number(b.dataset.n || 1) }); } catch (e) { toast(e.message); }
@@ -616,7 +623,10 @@ async function boot() {
   logChat('<i>Welcome to Commitville! WASD/arrows to move · E to read signs · Enter to chat.</i>', 'sys');
   // Result of returning from GitHub sign-in.
   const q = new URLSearchParams(location.search);
-  if (q.get('github') === 'connected') toast(`GitHub connected! ${q.get('commits')} commits & ${q.get('prs')} merged PRs → +${q.get('xp')} XP`);
+  if (q.get('github') === 'connected') {
+    const xp = Number(q.get('xp')) || 0;
+    toast(xp ? `GitHub connected! Welcome bonus from your recent activity: +${xp} XP. From now on every push counts automatically.` : 'GitHub connected! From now on every push and merged PR levels up your Gitmon automatically.');
+  }
   if (q.get('github_error')) toast(q.get('github_error'));
   if (q.has('github') || q.has('github_error')) history.replaceState(null, '', slot ? `/?slot=${encodeURIComponent(slot)}` : '/');
   let last = performance.now();

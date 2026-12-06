@@ -76,10 +76,15 @@
           Connect GitHub
         </button>
       </div>
+      <small id="ghOwner" class="muted" hidden>GitHub isn't set up on this server yet. Owner? <a href="/setup">Set it up →</a></small>
       <div id="ghLinked" hidden>
-        <span class="gh-ok">● <span id="ghUser"></span></span>
-        <button id="ghSync" class="btn small">Sync</button>
-        <button id="ghUnlink" class="btn small ghost" title="Unlink GitHub">✕</button>
+        <div class="gh-row">
+          <span class="gh-ok">● <span id="ghUser"></span></span>
+          <span id="ghAuto" class="pill"></span>
+          <button id="ghUnlink" class="btn small ghost" title="Disconnect GitHub">✕</button>
+        </div>
+        <button id="ghFinish" class="btn small gh-finish" type="button" hidden>Enable auto-XP (install app) →</button>
+        <small id="ghNote" class="muted"></small>
       </div>
       <small class="muted">Bitbucket support coming soon.</small>
     </div>

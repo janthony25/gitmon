@@ -72,6 +72,35 @@ const MIGRATIONS = [
   );
   CREATE INDEX xp_events_player ON xp_events(player_id, kind);
   `,
+  // v2: GitHub App + webhooks
+  `
+  -- XP the player has already been shown (the rest is "while you were away").
+  ALTER TABLE gitmons ADD COLUMN seen_xp INTEGER NOT NULL DEFAULT 0;
+  UPDATE gitmons SET seen_xp = xp;
+
+  -- Which GitHub App installation delivers this player's webhooks.
+  ALTER TABLE github_accounts ADD COLUMN installation_id INTEGER;
+  -- We no longer keep GitHub tokens at all: identity is verified once, XP arrives by webhook.
+  UPDATE github_accounts SET access_token = '';
+
+  -- Everything ever turned into XP, keyed by GitHub account (not character), so
+  -- unlinking/relinking or a second character can't earn the same commit twice.
+  -- key: 'ev:<feed event id>' | 'c:<commit sha>' | 'pr:<pull request id>'
+  CREATE TABLE github_awarded (
+    github_id  INTEGER NOT NULL,
+    key        TEXT NOT NULL,
+    PRIMARY KEY (github_id, key)
+  );
+  INSERT OR IGNORE INTO github_awarded (github_id, key)
+    SELECT a.github_id, 'ev:' || s.event_id FROM github_seen_events s JOIN github_accounts a ON a.player_id = s.player_id;
+  DROP TABLE github_seen_events;
+
+  -- Webhook deliveries already processed (GitHub may redeliver).
+  CREATE TABLE webhook_deliveries (
+    id           TEXT PRIMARY KEY,
+    received_at  INTEGER NOT NULL
+  );
+  `,
 ];
 
 export function openStore(file) {
@@ -100,8 +129,13 @@ export function openStore(file) {
     sessionPlayer: db.prepare('SELECT player_id FROM sessions WHERE token_hash = ?'),
     nameTaken: db.prepare('SELECT 1 FROM players WHERE name = ?'),
     player: db.prepare('SELECT * FROM players WHERE id = ?'),
-    activeGitmon: db.prepare('SELECT id,species,nickname,xp FROM gitmons WHERE player_id = ? AND is_active = 1'),
-    github: db.prepare('SELECT github_id,username,access_token,last_sync FROM github_accounts WHERE player_id = ?'),
+    activeGitmon: db.prepare('SELECT id,species,nickname,xp,seen_xp FROM gitmons WHERE player_id = ? AND is_active = 1'),
+    github: db.prepare('SELECT github_id,username,installation_id,last_sync FROM github_accounts WHERE player_id = ?'),
+    playerByGithub: db.prepare('SELECT player_id FROM github_accounts WHERE github_id = ?'),
+    setInstallation: db.prepare('UPDATE github_accounts SET installation_id = ? WHERE github_id = ?'),
+    clearInstallation: db.prepare('UPDATE github_accounts SET installation_id = NULL WHERE installation_id = ?'),
+    setSeenXp: db.prepare('UPDATE gitmons SET seen_xp = ? WHERE id = ?'),
+    insertDelivery: db.prepare('INSERT OR IGNORE INTO webhook_deliveries (id, received_at) VALUES (?, ?)'),
     githubOwner: db.prepare(`SELECT p.id, p.name FROM github_accounts g JOIN players p ON p.id = g.player_id
                              WHERE g.github_id = ? AND g.player_id != ?`),
     stats: db.prepare(`SELECT kind, COALESCE(SUM(count),0) n FROM xp_events WHERE player_id = ? GROUP BY kind`),
@@ -109,13 +143,13 @@ export function openStore(file) {
     setXp: db.prepare('UPDATE gitmons SET xp = ? WHERE id = ?'),
     insertXpEvent: db.prepare(`INSERT INTO xp_events (player_id,gitmon_id,source,kind,count,xp,created_at)
                                VALUES (?,?,?,?,?,?,?)`),
-    upsertGithub: db.prepare(`INSERT INTO github_accounts (player_id,github_id,username,access_token,last_sync,linked_at)
-                              VALUES (?,?,?,?,0,?)
+    upsertGithub: db.prepare(`INSERT INTO github_accounts (player_id,github_id,username,access_token,installation_id,last_sync,linked_at)
+                              VALUES (?,?,?,'',?,0,?)
                               ON CONFLICT(player_id) DO UPDATE SET github_id=excluded.github_id, username=excluded.username,
-                                access_token=excluded.access_token, last_sync=0, linked_at=excluded.linked_at`),
+                                installation_id=COALESCE(excluded.installation_id, github_accounts.installation_id),
+                                linked_at=excluded.linked_at`),
     deleteGithub: db.prepare('DELETE FROM github_accounts WHERE player_id = ?'),
-    clearSeen: db.prepare('DELETE FROM github_seen_events WHERE player_id = ?'),
-    markSeen: db.prepare('INSERT OR IGNORE INTO github_seen_events (player_id,event_id) VALUES (?,?)'),
+    markAwarded: db.prepare('INSERT OR IGNORE INTO github_awarded (github_id,key) VALUES (?,?)'),
     setLastSync: db.prepare('UPDATE github_accounts SET last_sync = ? WHERE player_id = ?'),
   };
 
@@ -137,8 +171,8 @@ export function openStore(file) {
       return {
         id: p.id, name: p.name, gender: p.gender, skin: p.skin, hair: p.hair, shirt: p.shirt,
         x: p.x, y: p.y, dir: p.dir,
-        gitmon: { id: g.id, species: g.species, nickname: g.nickname, xp: g.xp },
-        github: gh ? { id: gh.github_id, username: gh.username, token: gh.access_token, lastSync: gh.last_sync } : null,
+        gitmon: { id: g.id, species: g.species, nickname: g.nickname, xp: g.xp, seenXp: g.seen_xp },
+        github: gh ? { id: gh.github_id, username: gh.username, installationId: gh.installation_id, lastSync: gh.last_sync } : null,
         stats,
       };
     },
@@ -172,23 +206,25 @@ export function openStore(file) {
 
     githubOwnedByOther: (githubId, playerId) => q.githubOwner.get(githubId, playerId) ?? null,
 
-    linkGithub(playerId, { githubId, username, token }) {
-      tx(() => {
-        q.clearSeen.run(playerId);
-        q.upsertGithub.run(playerId, githubId, username, token, Date.now());
-      });
-    },
+    linkGithub: (playerId, { githubId, username, installationId = null }) =>
+      q.upsertGithub.run(playerId, githubId, username, installationId, Date.now()),
 
-    unlinkGithub(playerId) {
-      tx(() => { q.deleteGithub.run(playerId); q.clearSeen.run(playerId); });
-    },
+    unlinkGithub: (playerId) => q.deleteGithub.run(playerId),
 
-    // Inserts event ids; returns the set of ids that were new.
-    markEventsSeen(playerId, ids) {
+    playerIdForGithub: (githubId) => q.playerByGithub.get(githubId)?.player_id ?? null,
+    setInstallation: (githubId, installationId) => q.setInstallation.run(installationId, githubId),
+    clearInstallation: (installationId) => q.clearInstallation.run(installationId),
+    setSeenXp: (gitmonId, xp) => q.setSeenXp.run(xp, gitmonId),
+
+    // Marks keys as awarded for a GitHub account; returns the set of keys that were new.
+    markAwarded(githubId, keys) {
       const fresh = new Set();
-      tx(() => { for (const id of ids) if (q.markSeen.run(playerId, id).changes) fresh.add(id); });
+      tx(() => { for (const k of keys) if (q.markAwarded.run(githubId, k).changes) fresh.add(k); });
       return fresh;
     },
+
+    // True the first time a webhook delivery id is seen.
+    firstDelivery: (id) => q.insertDelivery.run(id, Date.now()).changes === 1,
 
     setLastSync: (playerId, t) => q.setLastSync.run(t, playerId),
   };
